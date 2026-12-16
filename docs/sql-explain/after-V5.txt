@@ -1,0 +1,208 @@
+=== Q1 staff queue: status filter, newest first
+                                                  QUERY PLAN                                                  
+--------------------------------------------------------------------------------------------------------------
+ Limit (actual time=43.999..44.011 rows=50 loops=1)
+   Buffers: shared hit=62950, temp read=842 written=1115
+   ->  WindowAgg (actual time=43.997..44.007 rows=50 loops=1)
+         Buffers: shared hit=62950, temp read=842 written=1115
+         ->  Index Scan using claim_status_reported on claim c (actual time=0.025..28.202 rows=62500 loops=1)
+               Index Cond: (status = 'REPORTED'::text)
+               Buffers: shared hit=62950
+ Planning:
+   Buffers: shared hit=283
+ Planning Time: 1.372 ms
+ Execution Time: 45.826 ms
+(11 rows)
+
+=== Q2 customer scope: holder OR agent
+                                                     QUERY PLAN                                                      
+---------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.241..0.244 rows=25 loops=1)
+   Buffers: shared hit=55
+   ->  Sort (actual time=0.240..0.241 rows=25 loops=1)
+         Sort Key: c.reported_at DESC NULLS LAST, c.id DESC
+         Sort Method: quicksort  Memory: 31kB
+         Buffers: shared hit=55
+         ->  WindowAgg (actual time=0.176..0.182 rows=25 loops=1)
+               Buffers: shared hit=49
+               ->  Nested Loop (actual time=0.052..0.156 rows=25 loops=1)
+                     Buffers: shared hit=49
+                     ->  Bitmap Heap Scan on policy p (actual time=0.033..0.039 rows=5 loops=1)
+                           Recheck Cond: ((holder_subject = 'user-123'::text) OR (agent_subject = 'user-123'::text))
+                           Heap Blocks: exact=5
+                           Buffers: shared hit=9
+                           ->  BitmapOr (actual time=0.029..0.030 rows=0 loops=1)
+                                 Buffers: shared hit=4
+                                 ->  Bitmap Index Scan on policy_holder (actual time=0.024..0.024 rows=5 loops=1)
+                                       Index Cond: (holder_subject = 'user-123'::text)
+                                       Buffers: shared hit=2
+                                 ->  Bitmap Index Scan on policy_agent (actual time=0.005..0.005 rows=0 loops=1)
+                                       Index Cond: (agent_subject = 'user-123'::text)
+                                       Buffers: shared hit=2
+                     ->  Bitmap Heap Scan on claim c (actual time=0.013..0.018 rows=5 loops=5)
+                           Recheck Cond: (policy_id = p.id)
+                           Heap Blocks: exact=25
+                           Buffers: shared hit=40
+                           ->  Bitmap Index Scan on claim_policy (actual time=0.011..0.011 rows=5 loops=5)
+                                 Index Cond: (policy_id = p.id)
+                                 Buffers: shared hit=15
+ Planning:
+   Buffers: shared hit=143
+ Planning Time: 1.259 ms
+ Execution Time: 0.367 ms
+(33 rows)
+
+=== Q3 agent scope
+                                                           QUERY PLAN                                                            
+---------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=34.591..40.213 rows=50 loops=1)
+   Buffers: shared hit=13356
+   ->  WindowAgg (actual time=34.590..40.210 rows=50 loops=1)
+         Buffers: shared hit=13356
+         ->  Gather Merge (actual time=32.766..39.498 rows=5000 loops=1)
+               Workers Planned: 2
+               Workers Launched: 2
+               Buffers: shared hit=13356
+               ->  Sort (actual time=29.402..29.473 rows=1667 loops=3)
+                     Sort Key: c.reported_at DESC NULLS LAST, c.id DESC
+                     Sort Method: quicksort  Memory: 348kB
+                     Buffers: shared hit=13356
+                     Worker 0:  Sort Method: quicksort  Memory: 265kB
+                     Worker 1:  Sort Method: quicksort  Memory: 314kB
+                     ->  Hash Join (actual time=3.433..28.265 rows=1667 loops=3)
+                           Hash Cond: (c.policy_id = p.id)
+                           Buffers: shared hit=13320
+                           ->  Parallel Seq Scan on claim c (actual time=0.009..9.679 rows=166667 loops=3)
+                                 Buffers: shared hit=10205
+                           ->  Hash (actual time=3.215..3.218 rows=1000 loops=3)
+                                 Buckets: 2048  Batches: 1  Memory Usage: 63kB
+                                 Buffers: shared hit=3019
+                                 ->  Bitmap Heap Scan on policy p (actual time=0.274..2.989 rows=1000 loops=3)
+                                       Recheck Cond: ((holder_subject = 'agent-10'::text) OR (agent_subject = 'agent-10'::text))
+                                       Heap Blocks: exact=1000
+                                       Buffers: shared hit=3019
+                                       ->  BitmapOr (actual time=0.199..0.201 rows=0 loops=3)
+                                             Buffers: shared hit=19
+                                             ->  Bitmap Index Scan on policy_holder (actual time=0.010..0.010 rows=0 loops=3)
+                                                   Index Cond: (holder_subject = 'agent-10'::text)
+                                                   Buffers: shared hit=8
+                                             ->  Bitmap Index Scan on policy_agent (actual time=0.189..0.189 rows=1000 loops=3)
+                                                   Index Cond: (agent_subject = 'agent-10'::text)
+                                                   Buffers: shared hit=11
+ Planning:
+   Buffers: shared hit=16
+ Planning Time: 0.292 ms
+ Execution Time: 40.550 ms
+(38 rows)
+
+=== Q4 claim number prefix
+                                                  QUERY PLAN                                                   
+---------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.158..0.164 rows=50 loops=1)
+   Buffers: shared hit=6
+   ->  Sort (actual time=0.157..0.159 rows=50 loops=1)
+         Sort Key: reported_at DESC NULLS LAST, id DESC
+         Sort Method: quicksort  Memory: 50kB
+         Buffers: shared hit=6
+         ->  WindowAgg (actual time=0.079..0.101 rows=100 loops=1)
+               Buffers: shared hit=6
+               ->  Index Scan using claim_number_prefix on claim c (actual time=0.027..0.043 rows=100 loops=1)
+                     Index Cond: ((number ~>=~ 'CL-00012'::text) AND (number ~<~ 'CL-00013'::text))
+                     Filter: (number ~~ 'CL-00012%'::text)
+                     Buffers: shared hit=6
+ Planning:
+   Buffers: shared hit=45
+ Planning Time: 0.493 ms
+ Execution Time: 0.243 ms
+(16 rows)
+
+=== Q5 claims of one policy, newest first
+                                             QUERY PLAN                                              
+-----------------------------------------------------------------------------------------------------
+ Limit (actual time=0.071..0.072 rows=5 loops=1)
+   Buffers: shared hit=14
+   InitPlan 1 (returns $0)
+     ->  Index Scan using policy_seq_key on policy (actual time=0.030..0.031 rows=1 loops=1)
+           Index Cond: (seq = 4242)
+           Buffers: shared hit=6
+   ->  Sort (actual time=0.071..0.071 rows=5 loops=1)
+         Sort Key: c.reported_at DESC NULLS LAST, c.id DESC
+         Sort Method: quicksort  Memory: 26kB
+         Buffers: shared hit=14
+         ->  WindowAgg (actual time=0.059..0.060 rows=5 loops=1)
+               Buffers: shared hit=14
+               ->  Bitmap Heap Scan on claim c (actual time=0.048..0.053 rows=5 loops=1)
+                     Recheck Cond: (policy_id = $0)
+                     Heap Blocks: exact=5
+                     Buffers: shared hit=14
+                     ->  Bitmap Index Scan on claim_policy (actual time=0.045..0.045 rows=5 loops=1)
+                           Index Cond: (policy_id = $0)
+                           Buffers: shared hit=9
+ Planning:
+   Buffers: shared hit=11
+ Planning Time: 0.145 ms
+ Execution Time: 0.127 ms
+(23 rows)
+
+=== Q6 policies of an agent
+                                                  QUERY PLAN                                                   
+---------------------------------------------------------------------------------------------------------------
+ Limit (actual time=1.645..1.649 rows=50 loops=1)
+   Buffers: shared hit=1005
+   ->  Sort (actual time=1.644..1.646 rows=50 loops=1)
+         Sort Key: created_at DESC, id DESC
+         Sort Method: top-N heapsort  Memory: 46kB
+         Buffers: shared hit=1005
+         ->  WindowAgg (actual time=1.307..1.426 rows=1000 loops=1)
+               Buffers: shared hit=1005
+               ->  Bitmap Heap Scan on policy p (actual time=0.247..1.033 rows=1000 loops=1)
+                     Recheck Cond: ((holder_subject = 'agent-10'::text) OR (agent_subject = 'agent-10'::text))
+                     Heap Blocks: exact=1000
+                     Buffers: shared hit=1005
+                     ->  BitmapOr (actual time=0.154..0.154 rows=0 loops=1)
+                           Buffers: shared hit=5
+                           ->  Bitmap Index Scan on policy_holder (actual time=0.005..0.005 rows=0 loops=1)
+                                 Index Cond: (holder_subject = 'agent-10'::text)
+                                 Buffers: shared hit=2
+                           ->  Bitmap Index Scan on policy_agent (actual time=0.148..0.148 rows=1000 loops=1)
+                                 Index Cond: (agent_subject = 'agent-10'::text)
+                                 Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=39
+ Planning Time: 0.202 ms
+ Execution Time: 1.756 ms
+(24 rows)
+
+=== Q7 staff: status + date window
+                                                   QUERY PLAN                                                   
+----------------------------------------------------------------------------------------------------------------
+ Limit (actual time=1.806..1.815 rows=50 loops=1)
+   Buffers: shared hit=2523
+   ->  WindowAgg (actual time=1.805..1.812 rows=50 loops=1)
+         Buffers: shared hit=2523
+         ->  Index Scan using claim_status_reported on claim c (actual time=0.018..1.304 rows=2502 loops=1)
+               Index Cond: ((status = 'UNDER_REVIEW'::text) AND (reported_at >= (now() - '30 days'::interval)))
+               Buffers: shared hit=2523
+ Planning:
+   Buffers: shared hit=9
+ Planning Time: 0.091 ms
+ Execution Time: 1.907 ms
+(11 rows)
+
+=== Q8 staff: unfiltered, newest first
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Limit (actual time=340.113..340.119 rows=50 loops=1)
+   Buffers: shared hit=10205, temp read=17694 written=8986
+   ->  Sort (actual time=340.112..340.115 rows=50 loops=1)
+         Sort Key: reported_at DESC NULLS LAST, id DESC
+         Sort Method: top-N heapsort  Memory: 37kB
+         Buffers: shared hit=10205, temp read=17694 written=8986
+         ->  WindowAgg (actual time=165.351..259.826 rows=500000 loops=1)
+               Buffers: shared hit=10205, temp read=17694 written=8986
+               ->  Seq Scan on claim c (actual time=0.004..22.276 rows=500000 loops=1)
+                     Buffers: shared hit=10205
+ Planning Time: 0.050 ms
+ Execution Time: 340.456 ms
+(12 rows)
+

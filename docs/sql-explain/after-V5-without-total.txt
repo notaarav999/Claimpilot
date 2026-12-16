@@ -1,0 +1,59 @@
+--- Q1 with total count (what the API does)
+                                                  QUERY PLAN                                                  
+--------------------------------------------------------------------------------------------------------------
+ Limit (actual time=50.312..50.326 rows=50 loops=1)
+   ->  WindowAgg (actual time=50.310..50.321 rows=50 loops=1)
+         ->  Index Scan using claim_status_reported on claim c (actual time=0.025..34.600 rows=62500 loops=1)
+               Index Cond: (status = 'REPORTED'::text)
+ Planning Time: 1.227 ms
+ Execution Time: 52.034 ms
+(6 rows)
+
+--- Q1 without total count
+                                             QUERY PLAN                                             
+----------------------------------------------------------------------------------------------------
+ Limit (actual time=0.031..0.104 rows=50 loops=1)
+   ->  Index Scan using claim_status_reported on claim c (actual time=0.031..0.100 rows=50 loops=1)
+         Index Cond: (status = 'REPORTED'::text)
+ Planning Time: 0.080 ms
+ Execution Time: 0.127 ms
+(5 rows)
+
+--- Q7 with total count
+                                                   QUERY PLAN                                                   
+----------------------------------------------------------------------------------------------------------------
+ Limit (actual time=2.074..2.086 rows=50 loops=1)
+   ->  WindowAgg (actual time=2.073..2.082 rows=50 loops=1)
+         ->  Index Scan using claim_status_reported on claim c (actual time=0.034..1.480 rows=2502 loops=1)
+               Index Cond: ((status = 'UNDER_REVIEW'::text) AND (reported_at >= (now() - '30 days'::interval)))
+ Planning Time: 0.187 ms
+ Execution Time: 2.220 ms
+(6 rows)
+
+--- Q8 without total count (unfiltered newest-first)
+                                          QUERY PLAN                                           
+-----------------------------------------------------------------------------------------------
+ Limit (actual time=22.842..26.961 rows=50 loops=1)
+   ->  Gather Merge (actual time=22.841..26.956 rows=50 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         ->  Sort (actual time=20.100..20.102 rows=41 loops=3)
+               Sort Key: reported_at DESC NULLS LAST, id DESC
+               Sort Method: top-N heapsort  Memory: 37kB
+               Worker 0:  Sort Method: top-N heapsort  Memory: 37kB
+               Worker 1:  Sort Method: top-N heapsort  Memory: 37kB
+               ->  Parallel Seq Scan on claim c (actual time=0.013..8.932 rows=166667 loops=3)
+ Planning Time: 0.055 ms
+ Execution Time: 27.087 ms
+(12 rows)
+
+--- Q1 deep page 2000 without total
+                                              QUERY PLAN                                               
+-------------------------------------------------------------------------------------------------------
+ Limit (actual time=4.309..4.330 rows=50 loops=1)
+   ->  Index Scan using claim_status_reported on claim c (actual time=0.046..4.110 rows=10000 loops=1)
+         Index Cond: (status = 'REPORTED'::text)
+ Planning Time: 0.128 ms
+ Execution Time: 4.370 ms
+(5 rows)
+

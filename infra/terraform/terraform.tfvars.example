@@ -1,0 +1,18 @@
+# Copy to terraform.tfvars (git-ignored) and adjust. Nothing here is a secret.
+region      = "ap-south-1"
+environment = "demo"
+image_tag   = "1.0.0"
+
+# Identity provider whose tokens the API accepts, and the frontend origin allowed to call it.
+oidc_issuer_uri = "https://cognito-idp.ap-south-1.amazonaws.com/<user-pool-id>"
+oidc_audience   = "claimpilot-api"
+cors_origins    = ["https://app.example.com"]
+
+# Cost switches (see docs/AWS_DEPLOYMENT.md for the monthly estimate of each).
+db_multi_az  = false
+enable_redis = false
+app_count    = 1
+
+# Bring your own Kafka (Amazon MSK or any compatible cluster).
+kafka_bootstrap_servers = ""
+certificate_arn         = ""

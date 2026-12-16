@@ -1,0 +1,23 @@
+target/
+*.env
+.env*
+.idea/
+*.iml
+.vscode/
+
+# Terraform: state and plans can contain secrets; the provider lock file (.terraform.lock.hcl) IS committed
+infra/terraform/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+infra/terraform/terraform.tfvars
+
+# Generated, never committed
+node_modules/
+frontend/dist/
+frontend/coverage/
+ai-service/.venv/
+ai-service/.coverage
+.pytest_cache/
+__pycache__/
+*.pyc

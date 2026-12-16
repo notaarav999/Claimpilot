@@ -1,0 +1,23 @@
+ClaimPilot
+Copyright (c) 2026 Kunal Kumar (original work, MIT licence; see LICENSE).
+Extensions in this repository are distributed under the same MIT licence; see docs/PROVENANCE.md for which parts are inherited, modified or new.
+
+This product includes third-party software. Each component remains under its own licence, which governs its use.
+
+Included or adapted source
+  * Spring Batch (Apache-2.0): src/main/resources/db/migration/V2__spring_batch.sql is copied from spring-batch-core's schema-postgresql.sql.
+  * Apache Maven Wrapper (Apache-2.0): mvnw, mvnw.cmd, .mvn/wrapper/maven-wrapper.properties.
+
+Libraries resolved at build time (not vendored; licences as declared in their own metadata)
+  * Apache-2.0: Spring Boot, Spring Framework, Spring Security, Spring Batch, Spring Data, Spring Kafka, Apache Kafka clients, Apache Tomcat, Jackson, Micrometer, springdoc-openapi, Flyway Community, AWS SDK for Java v2, Netty, opentelemetry-api (Python), python-multipart.
+  * MIT: React, React DOM, TanStack Query, Recharts and its d3-derived packages (MIT/ISC), FastAPI, Pydantic, anyio, h11, Testcontainers, Mockito, SLF4J.
+  * BSD: PostgreSQL JDBC driver (BSD-2-Clause), Starlette, Uvicorn, pypdf, click (BSD-3-Clause).
+  * Dual or weak copyleft, used unmodified as separate libraries:
+      - OpenPDF (LGPL-2.1 / MPL-2.0), used for policy documents. Replaceable: it is a regular dependency in pom.xml.
+      - Logback (EPL-2.0 / LGPL-2.1), via Spring Boot logging.
+      - Jakarta Annotations, Mail and Activation (EPL-2.0 / EDL-1.0 / GPL-2.0 with Classpath Exception).
+  * Public domain: LatencyUtils (CC0).
+
+Container images used by the local stack (pulled from public registries, not redistributed here): PostgreSQL, Redis, Apache Kafka, Mailpit, RustFS (S3-compatible), a mock OAuth2 server, Prometheus and Grafana (optional profile). Their licences apply to those images.
+
+Build and test tools, not distributed with the application: JaCoCo (EPL-2.0), SpotBugs (LGPL-2.1), Vitest, Vite, TypeScript, Testing Library, jsdom, pytest.

@@ -1,0 +1,26 @@
+groups:
+  - name: claimpilot
+    rules:
+      - alert: ClaimPilotDown
+        expr: up{job="claimpilot"} == 0
+        for: 1m
+        labels: { severity: page }
+        annotations: { summary: "ClaimPilot is not answering its metrics endpoint" }
+      - alert: DeadLetteredEvents
+        expr: increase(claimpilot_events_dead_total[10m]) > 0
+        labels: { severity: ticket }
+        annotations: { summary: "Events landed on a dead-letter topic; inspect <topic>.DLT" }
+      - alert: OutboxBacklog
+        expr: claimpilot_outbox_pending > 500
+        for: 5m
+        labels: { severity: page }
+        annotations: { summary: "Outbox is not draining: Kafka down or the relay is stuck" }
+      - alert: RedisUnavailable
+        expr: increase(claimpilot_cache_total{result="error"}[5m]) > 5
+        labels: { severity: ticket }
+        annotations: { summary: "Redis errors; the API is serving from the database (slower, still correct)" }
+      - alert: HighServerErrorRate
+        expr: sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) / sum(rate(http_server_requests_seconds_count[5m])) > 0.02
+        for: 5m
+        labels: { severity: page }
+        annotations: { summary: "More than 2% of requests are failing with 5xx" }

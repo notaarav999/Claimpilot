@@ -1,0 +1,168 @@
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  application:
+    name: claimpilot
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${CLAIMPILOT_DB_URL:jdbc:postgresql://localhost:5432/claimpilot}
+    username: ${CLAIMPILOT_DB_USER:claimpilot}
+    password: ${CLAIMPILOT_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 20
+  flyway:
+    enabled: true
+  batch:
+    job:
+      enabled: false
+    jdbc:
+      initialize-schema: never
+  kafka:
+    bootstrap-servers: ${CLAIMPILOT_KAFKA:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
+  data:
+    redis:
+      host: ${CLAIMPILOT_REDIS_HOST:localhost}
+      port: ${CLAIMPILOT_REDIS_PORT:6379}
+      password: ${CLAIMPILOT_REDIS_PASSWORD:}
+      # short timeouts: a slow Redis must degrade to the database quickly, not stall requests
+      timeout: 300ms
+      connect-timeout: 500ms
+  mail:
+    host: ${CLAIMPILOT_SMTP_HOST:localhost}
+    port: ${CLAIMPILOT_SMTP_PORT:1025}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${CLAIMPILOT_ISSUER:http://localhost:8080/default}
+  servlet:
+    multipart:
+      enabled: false
+
+server:
+  port: ${CLAIMPILOT_PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: framework
+  tomcat:
+    max-http-form-post-size: 64KB
+
+logging:
+  # One JSON object per line (Elastic Common Schema); the MDC carries correlationId. Set CLAIMPILOT_LOG_FORMAT to an
+  # empty value for plain text while developing.
+  structured:
+    format:
+      console: ${CLAIMPILOT_LOG_FORMAT:ecs}
+    ecs:
+      service:
+        name: claimpilot
+        environment: ${CLAIMPILOT_ENV:local}
+
+management:
+  health:
+    redis:
+      enabled: ${CLAIMPILOT_REDIS_ENABLED:true}
+  # Actuator lives on its own port, which the compose stack does not publish: health probes and Prometheus reach
+  # it inside the network, the public API port never serves /actuator.
+  server:
+    port: ${CLAIMPILOT_MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    distribution:
+      percentiles:
+        claimpilot.policy.read: 0.5,0.95,0.99
+        claimpilot.claims.cycle_time: 0.5,0.95
+
+springdoc:
+  api-docs:
+    enabled: ${CLAIMPILOT_API_DOCS:true}
+  swagger-ui:
+    enabled: ${CLAIMPILOT_API_DOCS:true}
+    tags-sorter: alpha
+    operations-sorter: method
+    display-request-duration: true
+
+claimpilot:
+  security:
+    party-hmac-key: ${CLAIMPILOT_PARTY_HMAC_KEY:}
+    bootstrap-managers: ${CLAIMPILOT_BOOTSTRAP_MANAGERS:}
+    # base64 AES-256 keys by id; new writes use current-data-key-id. Rotate by adding k2 and switching the id.
+    data-keys:
+      k1: ${CLAIMPILOT_DATA_KEY:}
+    current-data-key-id: ${CLAIMPILOT_DATA_KEY_ID:k1}
+    # when set, tokens whose aud claim does not contain this value are rejected
+    audience: ${CLAIMPILOT_AUDIENCE:}
+    cors-origins: ${CLAIMPILOT_CORS_ORIGINS:}
+  storage:
+    endpoint: ${CLAIMPILOT_S3_ENDPOINT:http://localhost:9000}
+    public-endpoint: ${CLAIMPILOT_S3_PUBLIC_ENDPOINT:${CLAIMPILOT_S3_ENDPOINT:http://localhost:9000}}
+    region: ${CLAIMPILOT_S3_REGION:us-east-1}
+    bucket: ${CLAIMPILOT_S3_BUCKET:claimpilot}
+    access-key: ${CLAIMPILOT_S3_ACCESS_KEY:}
+    secret-key: ${CLAIMPILOT_S3_SECRET_KEY:}
+    presign-ttl: ${CLAIMPILOT_PRESIGN_TTL:PT5M}
+    max-document-bytes: ${CLAIMPILOT_MAX_DOC_BYTES:10485760}
+  mail:
+    from: ${CLAIMPILOT_MAIL_FROM:claims@claimpilot.example.test}
+  quotes:
+    per-minute: ${CLAIMPILOT_QUOTES_PER_MINUTE:30}
+    burst: ${CLAIMPILOT_QUOTES_BURST:10}
+    validity: ${CLAIMPILOT_QUOTE_VALIDITY:P15D}
+  renewals:
+    grid-size: ${CLAIMPILOT_RENEWAL_GRID:4}
+    chunk-size: ${CLAIMPILOT_RENEWAL_CHUNK:50}
+    grace-days: ${CLAIMPILOT_GRACE_DAYS:15}
+    reminder-days-before: ${CLAIMPILOT_REMINDER_DAYS:30}
+  fraud:
+    rebuild-interval: ${CLAIMPILOT_FRAUD_REBUILD:PT10M}
+  jobs:
+    enabled: ${CLAIMPILOT_JOBS_ENABLED:true}
+  # Optional advisory AI service (ai-service/). Off unless both are set; the claim API never depends on it.
+  ai:
+    base-url: ${CLAIMPILOT_AI_URL:}
+    api-key: ${CLAIMPILOT_AI_KEY:}
+    timeout: PT3S
+  redis:
+    enabled: ${CLAIMPILOT_REDIS_ENABLED:true}
+    # a staff role is cached this long; changing a role evicts it immediately, the TTL only bounds a missed eviction
+    # after a Redis failure, skip Redis for this long instead of waiting out its timeout on every request
+    circuit-open: ${CLAIMPILOT_REDIS_CIRCUIT_OPEN:PT5S}
+    role-ttl: ${CLAIMPILOT_ROLE_TTL:PT60S}
+    role-miss-ttl: ${CLAIMPILOT_ROLE_MISS_TTL:PT30S}
+    # published versions never change, so they live long; "latest" moves on publish (which evicts it)
+    product-version-ttl: ${CLAIMPILOT_PRODUCT_TTL:PT1H}
+    product-latest-ttl: ${CLAIMPILOT_PRODUCT_LATEST_TTL:PT30S}
+  refunds:
+    max-attempts: ${CLAIMPILOT_REFUND_ATTEMPTS:8}
+    base-delay: ${CLAIMPILOT_REFUND_BASE_DELAY:PT30S}
+    max-delay: ${CLAIMPILOT_REFUND_MAX_DELAY:PT1H}
+    poll-interval: ${CLAIMPILOT_REFUND_POLL:PT30S}
+  retention:
+    enabled: ${CLAIMPILOT_RETENTION_ENABLED:true}
+    # published outbox rows, processed-event markers and finished idempotency records older than this are deleted
+    outbox: ${CLAIMPILOT_RETAIN_OUTBOX:P7D}
+    processed-events: ${CLAIMPILOT_RETAIN_PROCESSED:P14D}
+    idempotency: ${CLAIMPILOT_RETAIN_IDEMPOTENCY:P2D}
+    interval: ${CLAIMPILOT_RETENTION_INTERVAL:PT1H}
+    batch-size: ${CLAIMPILOT_RETENTION_BATCH:1000}
+  events:
+    partitions: ${CLAIMPILOT_EVENT_PARTITIONS:3}
+    replicas: ${CLAIMPILOT_EVENT_REPLICAS:1}
+    max-retries: ${CLAIMPILOT_EVENT_RETRIES:4}

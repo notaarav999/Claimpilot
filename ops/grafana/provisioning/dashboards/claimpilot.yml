@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: claimpilot
+    folder: ClaimPilot
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

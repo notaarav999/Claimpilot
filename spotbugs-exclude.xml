@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Findings reviewed and accepted; each needs a reason. Anything not listed here fails `spotbugs:check`. -->
+<FindBugsFilter>
+    <!-- Records and Spring-injected collaborators are shared by reference by design (EI_EXPOSE_REP / _REP2). -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+</FindBugsFilter>

@@ -1,0 +1,196 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: backend (build, tests, coverage, static analysis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Unit, architecture and integration tests (Testcontainers) with JaCoCo
+        run: ./mvnw -B -ntp verify
+      - name: Static analysis (SpotBugs, high-severity findings fail the build)
+        run: ./mvnw -B -ntp spotbugs:check
+      - name: Coverage summary
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import csv, os
+          p = 'target/site/jacoco/jacoco.csv'
+          if os.path.exists(p):
+              rows = list(csv.DictReader(open(p)))
+              ic = sum(int(r['INSTRUCTION_COVERED']) for r in rows); im = sum(int(r['INSTRUCTION_MISSED']) for r in rows)
+              bc = sum(int(r['BRANCH_COVERED']) for r in rows); bm = sum(int(r['BRANCH_MISSED']) for r in rows)
+              print(f"### Backend coverage\n- instructions: **{100*ic/(ic+im):.1f}%**\n- branches: **{100*bc/(bc+bm):.1f}%**")
+          PY
+      - name: Keep reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-reports
+          path: |
+            target/site/jacoco
+            target/surefire-reports
+            target/failsafe-reports
+            target/spotbugsXml.xml
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Types (also checks the code against the generated API types)
+        run: npm run typecheck
+      - name: Tests with coverage
+        run: npm run test:coverage
+      - name: Production build
+        run: npm run build
+      - name: Dependency audit (production dependencies, high and above)
+        run: npm audit --omit=dev --audit-level=high
+
+  ai-service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ai-service
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: ai-service/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Tests with coverage
+        run: pytest -q --cov=app --cov-report=term-missing --cov-fail-under=90
+
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Format, init (no backend, no credentials) and validate. Nothing is planned or applied.
+        run: |
+          docker run --rm -v "$PWD/infra/terraform:/w" -w /w hashicorp/terraform:1.9 fmt -check -recursive
+          docker run --rm -v "$PWD/infra/terraform:/w" -w /w hashicorp/terraform:1.9 init -backend=false -input=false
+          docker run --rm -v "$PWD/infra/terraform:/w" -w /w hashicorp/terraform:1.9 validate
+
+  dependency-scan:
+    name: dependency and config scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Scan Maven, npm and pip lockfiles and Terraform for known vulnerabilities and misconfiguration
+        # Pinned by commit: earlier trivy-action tags were hijacked in March 2026.
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          version: v0.69.3
+          scanners: vuln,misconfig
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore
+          ignore-unfixed: true
+          exit-code: '1'
+
+  image:
+    needs: [backend, frontend, ai-service]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # up.sh writes fresh secrets here; the file stays on the runner and is never printed.
+      CLAIMPILOT_ENV_FILE: /tmp/claimpilot-ci.env
+      COMPOSE_PROFILES: ai
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build images
+        run: |
+          docker build -t claimpilot:local .
+          docker build -t claimpilot-ai:local ai-service
+      - name: Scan the API image
+        # Pinned by commit: earlier trivy-action tags were hijacked in March 2026.
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: claimpilot:local
+          version: v0.69.3
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: Scan the AI service image
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: claimpilot-ai:local
+          version: v0.69.3
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: Compose smoke test (the same checks you can run locally)
+        run: |
+          WAIT=400 ./scripts/up.sh --no-build
+          python3 tools/claimpilot_client.py demo
+          python3 tools/claimpilot_client.py load --policies 20 --queries 200
+          ./scripts/demo.sh
+      - name: Compose logs
+        if: failure()
+        run: docker compose --env-file "$CLAIMPILOT_ENV_FILE" logs --tail 200 || true
+      - name: Tear down
+        if: always()
+        run: |
+          if [ -f "$CLAIMPILOT_ENV_FILE" ]; then docker compose --env-file "$CLAIMPILOT_ENV_FILE" down -v; fi
+
+  # Publishes to the GitHub Container Registry with the built-in token; nothing to configure. Runs only for pushes
+  # to main and version tags, never for pull requests. Tags are the commit SHA (and the git tag for releases).
+  publish:
+    needs: [image, dependency-scan, terraform]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and push
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          TAG="${GITHUB_REF_NAME//\//-}"
+          for spec in "claimpilot:." "claimpilot-ai:ai-service"; do
+            name=${spec%%:*}; ctx=${spec#*:}
+            img="ghcr.io/$OWNER/$name"
+            docker build -t "$img:${GITHUB_SHA}" -t "$img:$TAG" "$ctx"
+            docker push "$img:${GITHUB_SHA}"
+            docker push "$img:$TAG"
+          done
