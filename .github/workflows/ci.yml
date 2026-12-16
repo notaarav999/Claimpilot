@@ -111,7 +111,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Scan Maven, npm and pip lockfiles and Terraform for known vulnerabilities and misconfiguration
         # Pinned by commit: earlier trivy-action tags were hijacked in March 2026.
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -138,7 +138,7 @@ jobs:
           docker build -t claimpilot-ai:local ai-service
       - name: Scan the API image
         # Pinned by commit: earlier trivy-action tags were hijacked in March 2026.
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: claimpilot:local
           version: v0.69.3
@@ -147,7 +147,7 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
       - name: Scan the AI service image
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: claimpilot-ai:local
           version: v0.69.3
